@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Веб серверүүд — ICSI301</title>
+<script src="../assets/js/course.js"></script>
+<script src="../assets/js/lecture.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/num-theme.css">
+<style>
+/* ---- зөвхөн энэ лекцийн демонстрацууд. Хэмжээ нь num-theme.css-ийн --fs-* хувьсагчаар ---- */
+.dot{width:.6em;height:.6em;border-radius:50%;display:inline-block;flex:none}
+.http h3{display:flex;gap:10px;align-items:center}
+
+/* slide 4: server loop */
+.loop{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;margin:0 0 28px}
+.node{width:170px;text-align:center;font-weight:650;font-size:var(--fs-sm);padding:14px 8px;border:3px solid var(--brand);border-radius:var(--radius);background:var(--panel);color:var(--brand)}
+.node svg{display:block;margin:0 auto 6px}
+.wire{position:relative;height:6px;background:var(--brand);margin:0 6px;border-radius:3px;transition:opacity .4s}
+.wire.closed{opacity:.3;background:repeating-linear-gradient(90deg,var(--brand) 0 10px,transparent 10px 18px)}
+.wlabel{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);font:600 var(--fs-sm) var(--mono);white-space:nowrap;color:var(--muted)}
+.pkt{position:absolute;top:50%;left:0;width:24px;height:24px;border-radius:50%;transform:translate(-50%,-50%);background:var(--accent);opacity:0;box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 28%,transparent)}
+.pkt.r{animation:toR 1.4s cubic-bezier(.45,0,.25,1) forwards}
+.pkt.l{animation:toL 1.4s cubic-bezier(.45,0,.25,1) forwards;background:var(--ok);box-shadow:0 0 0 6px color-mix(in srgb,var(--ok) 25%,transparent)}
+.pkt.s{animation:shk 1.6s ease-in-out forwards;background:var(--muted);box-shadow:0 0 0 6px color-mix(in srgb,var(--muted) 25%,transparent)}
+@keyframes toR{from{left:0;opacity:1}to{left:100%;opacity:1}}@keyframes toL{from{left:100%;opacity:1}to{left:0;opacity:1}}@keyframes shk{0%{left:0;opacity:1}50%{left:100%}100%{left:0;opacity:1}}
+.gear{transform-box:fill-box;transform-origin:center}.gear.spin{animation:spin 1.6s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+ol.steps{list-style:none;padding:0;margin:0 0 24px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;counter-reset:s}
+ol.steps li{counter-increment:s;border:2px solid var(--line);border-radius:12px;padding:12px 14px;font-size:var(--fs-sm);font-weight:550;line-height:1.25;background:var(--bg);transition:border-color .35s,background-color .35s,transform .35s,opacity .35s}
+ol.steps li::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--tint);color:var(--brand);font:700 20px var(--font);margin-bottom:8px;transition:background-color .35s,color .35s}
+ol.steps li.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg));transform:translateY(-4px)}
+ol.steps li.on::before{background:var(--accent);color:#fff}
+ol.steps li.skip{opacity:.35}
+.stats{display:flex;gap:40px;flex-wrap:wrap;font-size:var(--fs-sm);font-weight:550;margin-top:16px}
+.stats b{font:750 40px var(--font);color:var(--accent-ink);margin-right:8px;vertical-align:-4px}
+
+/* slide 5: timeline */
+.trow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;margin:10px 0;font-size:var(--fs-sm);font-weight:550}
+.track{position:relative;height:36px;background:var(--bg);border-radius:6px;border:1px solid var(--line)}
+.seg{position:absolute;top:4px;bottom:4px;border-radius:4px;transition:left 1s cubic-bezier(.3,.7,.2,1)}
+.seg.cpu{background:var(--brand)}.seg.disk{background:repeating-linear-gradient(135deg,var(--warn) 0 7px,color-mix(in srgb,var(--warn) 55%,var(--bg)) 7px 14px)}.seg.wr{background:var(--ok)}
+.legend{display:flex;gap:10px 22px;flex-wrap:wrap;font-size:var(--fs-sm);color:var(--muted);margin:14px 0}
+.legend i{display:inline-block;width:18px;height:18px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.total{font:750 36px var(--font);color:var(--accent-ink)}
+
+/* slide 6: server internals */
+.g6 .bx{fill:var(--panel);stroke:var(--brand);stroke-width:3;transition:stroke .3s,fill .3s}
+.g6.on .bx{stroke:var(--accent);stroke-width:5}
+.g6{transition:opacity .5s}.g6.ghost{opacity:.22}
+.lb6{font-family:var(--font);font-weight:650;font-size:22px;fill:var(--ink)}
+.sm6{font-family:var(--font);font-size:15px;fill:var(--muted)}.mono6{font-family:var(--mono);font-weight:600}
+.hot{fill:var(--accent-ink)!important}
+.ln6{stroke:var(--line);stroke-width:4;fill:none;transition:stroke .3s}.ln6.on{stroke:var(--accent)}
+#tok{transition:transform .9s cubic-bezier(.45,0,.25,1),opacity .3s,fill .3s}
+.pc{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);margin-top:14px}
+.pc span::before{display:inline-block;width:1.2em;font-weight:800}
+.pc .plus::before{content:"+";color:var(--ok)}.pc .minus::before{content:"−";color:var(--bad)}
+
+/* slide 7: MVC flow */
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:44px;margin:8px 0 28px}
+.flow>div{position:relative;border:2px solid var(--line);border-radius:var(--radius);padding:22px 20px;background:var(--bg);transition:border-color .35s,background-color .35s,transform .35s}
+.flow>div:not(:last-child)::after{content:"→";position:absolute;right:-36px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:700}
+.flow small{display:block;font:600 20px var(--mono);color:var(--muted);margin-bottom:6px}
+.flow b{display:block;font-size:var(--fs-h3);color:var(--brand);margin-bottom:8px}
+.flow p{font-size:var(--fs-sm);margin:0;color:var(--ink)}
+.flow>div.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg));transform:translateY(-6px)}
+
+/* slide 8: framework code */
+.tabs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+.tabs button{border-color:var(--line);color:var(--ink)}
+.tabs button[aria-selected=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--bg));color:var(--ink)}
+#fname{font:500 20px var(--mono);color:var(--muted);margin:0 0 8px}
+#mvc{min-height:330px;font-size:20px}
+#mvcx{font-size:var(--fs-sm);color:var(--ink);margin:0}
+
+/* slide 9: SPA + CRUD */
+.files{display:flex;gap:10px;flex-wrap:wrap;min-height:52px;margin:14px 0 22px}
+.chip{font:600 var(--fs-sm) var(--mono);padding:8px 14px;border-radius:999px;background:var(--tint);color:var(--brand);border:1px solid var(--line);opacity:0;transform:translateX(40px);transition:opacity .6s,transform .6s cubic-bezier(.3,.7,.2,1)}
+.chip.in{opacity:1;transform:none}
+.list{list-style:none;margin:14px 0;padding:0;max-height:150px;overflow:auto}
+.list li{padding:6px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);margin:0 0 6px;display:flex;justify-content:space-between;font-size:var(--fs-sm);font-weight:550;animation:pop .6s}
+@keyframes pop{from{background:color-mix(in srgb,var(--accent) 30%,var(--bg))}}
+#log8{height:190px}
+#log6{height:170px;font-size:20px}
+
+/* quiz */
+.qtext{font-size:36px;font-weight:650;line-height:1.25;margin:0 0 28px;max-width:30ch}
+
+/* phones (read mode) */
+[data-mode=read] .node{width:96px;padding:8px 4px}
+[data-mode=read] .pkt{width:18px;height:18px}
+[data-mode=read] ol.steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+[data-mode=read] ol.steps li::before{width:26px;height:26px;font-size:15px}
+[data-mode=read] .stats b,[data-mode=read] .total{font-size:26px}
+[data-mode=read] .trow{grid-template-columns:78px minmax(0,1fr)}
+[data-mode=read] .track{height:28px}
+[data-mode=read] .flow{grid-template-columns:minmax(0,1fr);gap:30px}
+[data-mode=read] .flow>div{padding:14px 16px}
+[data-mode=read] .flow>div:not(:last-child)::after{content:"↓";right:auto;left:50%;top:auto;bottom:-29px;transform:translateX(-50%)}
+[data-mode=read] .flow small,[data-mode=read] #fname{font-size:13px}
+[data-mode=read] #mvc{min-height:0;font-size:13px}
+[data-mode=read] .qtext{font-size:20px}
+[data-mode=read] #log8,[data-mode=read] #log6{height:auto;min-height:120px;max-height:240px}
+</style>
+</head>
+<body data-lecture="16">
+<div class="reveal"><div class="slides">
+
+<!-- 1 · Нүүр -->
+<section class="s-title" data-background-color="#10428C" data-background-image="../assets/bg_pattern.svg" data-background-size="72px" data-background-repeat="repeat" data-background-opacity=".14">
+ <div class="title-grid">
+  <div>
+   <img class="logo" src="../assets/num_logo_en.png" alt="МУИС-ийн лого">
+   <span class="script">интерактив лекц</span>
+   <h1 data-lecture="title">Веб сервер</h1>
+   <p class="sub">HTTP хүсэлтийг веб сервер хэрхэн боловсруулдаг вэ</p>
+   <p class="meta"><b><span data-course="code"></span> <span data-course="title"></span></b> · <span data-course="instructor"></span><br><span data-course="universityShort"></span>, <span data-course="school"></span></p>
+  </div>
+  <svg class="loopy" viewBox="0 0 400 400" role="img" aria-label="Хүсэлт, хариуны тойрог">
+   <circle cx="200" cy="200" r="150" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="3" stroke-dasharray="6 10"/>
+   <circle cx="200" cy="200" r="110" fill="none" stroke="#7fd0ff" stroke-width="2" opacity=".5"/>
+   <g font-family="JetBrains Mono, monospace" font-weight="600" font-size="22" text-anchor="middle">
+    <rect x="130" y="20" width="140" height="44" rx="22" fill="#00A2FF"/><text x="200" y="49" fill="#fff">GET /</text>
+    <rect x="130" y="336" width="140" height="44" rx="22" fill="#ffffff"/><text x="200" y="365" fill="#10428C">200 OK</text>
+   </g>
+   <circle r="10" fill="#00A2FF"><animateMotion dur="5s" repeatCount="indefinite" path="M200,50 A150,150 0 0 1 200,350"/></circle>
+   <circle r="10" fill="#ffffff"><animateMotion dur="5s" begin="-2.5s" repeatCount="indefinite" path="M200,350 A150,150 0 0 1 200,50"/></circle>
+   <text x="200" y="196" text-anchor="middle" fill="#fff" font-family="Geologica, sans-serif" font-weight="800" font-size="40">HTTP</text>
+   <text x="200" y="230" text-anchor="middle" fill="#c9dcf7" font-family="Geologica, sans-serif" font-size="17">TCP/IP дээр</text>
+  </svg>
+ </div>
+ <aside class="notes">
+  <p>Өнөөдөр бид "нөгөө тал" буюу серверт юу болдгийг харна. Өмнөх хичээлүүдэд HTML, CSS, JavaScript-ээр хөтөчт юу харагдахыг үзсэн. Харин тэр файлууд хаанаас, яаж ирдэг вэ?</p>
+  <p class="ask">Ангиас асуух: "хөтөчын хаягийн мөрөнд num.edu.mn гэж бичээд Enter дарахад яг юу болдог вэ?" 2–3 оюутнаас хариулт сонсоод, самбарт түлхүүр үгсийг (DNS, TCP, HTTP, HTML) бичиж аваарай. Лекцийн төгсгөлд энэ асуулт руугаа эргэж ирнэ.</p>
+  <p>Товчлол: S — энэ speaker view, Esc — бүх слайд, B — дэлгэц харлуулах, F — бүтэн дэлгэц, T — өнгөний горим, M — хөдөлгөөн.</p>
+ </aside>
+</section>
+
+<!-- 2 · Архитектур -->
+<section>
+ <h2>Веб аппликейшний архитектур</h2>
+ <p class="lead">Хэрэглэгч өгөгдлийн сан руу хэзээ ч шууд хандахгүй — заавал <span class="t" data-t="Веб сервер" data-tip="HTTP хүсэлтийг хүлээж аваад хариу буцаадаг програм. Жишээ: nginx, Apache, Node.js (Express).">сервер</span>ээр дамжина.</p>
+ <svg class="loopy" viewBox="0 0 1000 330" style="width:100%;max-height:400px;display:block" role="img" aria-label="хөтөч, сервер, хадгалах системийн диаграм">
+  <path d="M232 160 L548 160" stroke="var(--brand)" stroke-width="5"/>
+  <path d="M692 160 L818 160" stroke="var(--brand)" stroke-width="5" stroke-dasharray="10 7"/>
+  <g data-t="Интернэт" data-tip="Олон сүлжээний нийлбэр. хөтөч ба серверийн хооронд мэдээлэл олон чиглүүлэгчээр (router) дамжина. Зам, хурд нь урьдчилан мэдэгдэхгүй тул HTTP нь найдвартай TCP холболт дээр ажилладаг.">
+   <path d="M330 175 a42 42 0 0 1 20-78 a58 58 0 0 1 104-14 a46 46 0 0 1 72 40 a36 36 0 0 1-8 52z" fill="var(--panel)" stroke="var(--brand)" stroke-width="3"/>
+   <text x="430" y="128" text-anchor="middle" font-family="Geologica, sans-serif" font-weight="700" font-size="22" fill="var(--brand)">Интернэт</text>
+  </g>
+  <g data-t="HTTP" data-tip="HyperText Transfer Protocol. хөтөч ба сервер хоёулаа ярьдаг 'хэл'. Текст дээр суурилсан хүсэлт–хариуны протокол: нэг тал асууна, нөгөө тал хариулна.">
+   <rect x="378" y="196" width="104" height="38" rx="19" fill="var(--accent)"/>
+   <text x="430" y="222" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="600" font-size="20" fill="#fff">HTTP</text>
+  </g>
+  <g data-t="Веб хөтөч" data-tip="Chrome, Firefox, Safari. Хүсэлтийг эхлүүлэгч нь үргэлж хөтөч (клиент) байдаг — сервер өөрөө хэрэглэгч рүү түрүүлж холбогддоггүй.">
+   <rect x="52" y="92" width="180" height="120" rx="10" fill="var(--panel)" stroke="var(--brand)" stroke-width="4"/>
+   <rect x="52" y="92" width="180" height="22" rx="10" fill="var(--brand)"/>
+   <circle cx="68" cy="103" r="4" fill="var(--accent)"/><circle cx="82" cy="103" r="4" fill="var(--tint)"/>
+   <rect x="70" y="128" width="100" height="10" rx="4" fill="var(--line)"/><rect x="70" y="146" width="140" height="10" rx="4" fill="var(--line)"/><rect x="70" y="164" width="120" height="10" rx="4" fill="var(--line)"/>
+   <path d="M30 222 h224 l-14 16 h-196z" fill="var(--brand)"/>
+   <text x="142" y="280" text-anchor="middle" font-family="Geologica, sans-serif" font-weight="700" font-size="26" fill="var(--ink)">Веб хөтөч</text>
+  </g>
+  <g data-t="Веб сервер" data-tip="Тасралтгүй ажиллаж, порт 80 (HTTP) эсвэл 443 (HTTPS) дээр хүсэлт хүлээдэг процесс. Хүсэлт бүрийг боловсруулаад хариу бичнэ — дараагийн слайдад дэлгэрэнгүй.">
+   <rect x="550" y="70" width="140" height="180" rx="10" fill="var(--panel)" stroke="var(--brand)" stroke-width="4"/>
+   <g fill="var(--brand)"><rect x="566" y="90" width="108" height="34" rx="5"/><rect x="566" y="136" width="108" height="34" rx="5"/><rect x="566" y="182" width="108" height="34" rx="5"/></g>
+   <g fill="var(--accent)"><circle cx="656" cy="107" r="5"/><circle cx="656" cy="153" r="5"/><circle cx="656" cy="199" r="5"/></g>
+   <text x="620" y="295" text-anchor="middle" font-family="Geologica, sans-serif" font-weight="700" font-size="26" fill="var(--ink)">Веб сервер</text>
+  </g>
+  <g data-t="LAN" data-tip="Дотоод сүлжээ (Local Area Network). Сервер ба өгөгдлийн сан ихэвчлэн нэг дата төвд, хурдан бөгөөд хамгаалагдсан сүлжээгээр холбогдоно.">
+   <text x="755" y="146" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="600" font-size="20" fill="var(--muted)">LAN</text>
+  </g>
+  <g data-t="Хадгалах систем" data-tip="Өгөгдлийн сан (DBMS): оюутны бүртгэл, дүн, мэдээ гэх мэт байнга хадгалагдах өгөгдөл. Сервер асуулга (SQL, эсвэл MERN-д MongoDB-ийн асуулга) илгээж үр дүнг нь авна.">
+   <path d="M820 100 v120 a62 20 0 0 0 124 0 v-120" fill="var(--panel)" stroke="var(--brand)" stroke-width="4"/>
+   <ellipse cx="882" cy="100" rx="62" ry="20" fill="var(--tint)" stroke="var(--brand)" stroke-width="4"/>
+   <path d="M820 140 a62 20 0 0 0 124 0 M820 180 a62 20 0 0 0 124 0" fill="none" stroke="var(--brand)" stroke-width="2"/>
+   <text x="882" y="295" text-anchor="middle" font-family="Geologica, sans-serif" font-weight="700" font-size="26" fill="var(--ink)">Хадгалуур систем</text>
+  </g>
+  <circle r="9" fill="var(--accent)"><animateMotion dur="4s" repeatCount="indefinite" path="M232,148 L548,148"/></circle>
+  <circle r="9" fill="var(--ok)"><animateMotion dur="4s" begin="-2s" repeatCount="indefinite" path="M548,172 L232,172"/></circle>
+  <circle r="6" fill="var(--accent)"><animateMotion dur="2.2s" begin="-1s" repeatCount="indefinite" path="M692,150 L818,150"/></circle>
+ </svg>
+ <p class="legend"><span><i style="background:var(--accent);border-radius:50%"></i>хүсэлт</span><span><i style="background:var(--ok);border-radius:50%"></i>хариу</span></p>
+ <div class="detail"><p>Диаграмын хэсэг бүр дээр дарж (эсвэл хулганаа аваачиж) тайлбарыг уншаарай.</p></div>
+ <aside class="notes">
+  <p>Энэ бол бүх хичээлийн туршид ашиглах "газрын зураг". Зүүн талд хэрэглэгчийн хөтөч, дунд нь веб сервер, баруун талд өгөгдлийн сан.</p>
+  <p>Хоёр шугам өөр гэдгийг онцлоорой: хөтөч–серверийн хооронд олон нийтийн <b>интернэт</b>, харин сервер–өгөгдлийн сангийн хооронд хамгаалагдсан <b>дотоод сүлжээ</b>. Тийм учраас өгөгдлийн санг интернэтэд шууд нээдэггүй — аюулгүй байдлын үндсэн зарчим.</p>
+  <p class="ask">Асуулт: "E-Mongolia-д нэвтрэхэд энэ гурван хэсгийн аль нь таны нууц үгийг шалгадаг вэ?" (Сервер — өгөгдлийн сантай харьцуулж.)</p>
+ </aside>
+</section>
+
+<!-- 3 · HTTP -->
+<section>
+ <h2>Веб хөтөч ба сервер HTTP протоколоор ярина</h2>
+ <p class="lead">HTTP бол <span class="t" data-t="TCP/IP" data-tip="IP нь пакетыг хаяг руу хүргэнэ, TCP нь тэдгээрийг дарааллаар нь, алдагдалгүй хүргэх 'холболт' үүсгэнэ. HTTP энэ холболтоор текст дамжуулдаг.">TCP холболт</span>оор дамжих энгийн бичвэр.</p>
+ <div class="two http">
+  <div>
+   <h3><span class="dot" style="background:var(--accent)"></span>Хүсэлт</h3>
+<pre class="code"><span class="ln" data-t="Хүсэлтийн мөр" data-tip="GET — уншина гэсэн арга; /index.html — хүссэн зам; HTTP/1.1 — протоколын хувилбар."><span class="k">GET</span> /index.html HTTP/1.1</span><span class="ln" data-t="Host" data-tip="Нэг серверт олон сайт байрлаж болох тул аль домэйныг хүсэж буйг заана. HTTP/1.1-д заавал байх ёстой.">Host: www.num.edu.mn</span><span class="ln" data-t="User-Agent" data-tip="Ямар хөтөч, ямар үйлдлийн систем болохыг мэдэгдэнэ. Сервер үүгээр мобайл хувилбар сонгож болно.">User-Agent: Mozilla/5.0</span><span class="ln" data-t="Accept" data-tip="хөтөч ямар төрлийн хариу хүлээж авахад бэлэн байгааг хэлнэ.">Accept: text/html</span><span class="ln" data-t="Connection: keep-alive" data-tip="'Хариугаа өгсний дараа холболтоо битгий хаа, дахиад хүсэлт илгээнэ' гэсэн утгатай. Дараагийн слайдад үүний ач холбогдлыг харна."><span class="s">Connection: keep-alive</span></span><span class="ln c" data-t="Хоосон мөр" data-tip="Толгойнууд дууссаныг заадаг. Сервер хоосон мөр хүртэл уншаад хүсэлтээ боловсруулж эхэлнэ.">⏎ (хоосон мөр)</span></pre>
+  </div>
+  <div>
+   <h3><span class="dot" style="background:var(--ok)"></span>Хариу</h3>
+<pre class="code"><span class="ln" data-t="Төлөвийн мөр" data-tip="200 OK — амжилттай. Бусад түгээмэл код: 301 шилжсэн, 404 олдсонгүй, 500 серверийн алдаа."><span class="k">HTTP/1.1 200 OK</span></span><span class="ln" data-t="Content-Type" data-tip="Их биеийн төрөл. хөтөч үүнийг харж HTML гэж дүрслэх үү, зураг гэж харуулах уу, татаж авах уу гэдгээ шийднэ.">Content-Type: text/html</span><span class="ln" data-t="Content-Length" data-tip="Их бие хэдэн байт болохыг заана. keep-alive үед хөтөч нэг хариу хаана дуусахыг үүгээр мэднэ.">Content-Length: 1532</span><span class="ln" data-t="Connection" data-tip="Сервер keep-alive-ийг зөвшөөрч байна — холболт нээлттэй үлдэнэ."><span class="s">Connection: keep-alive</span></span><span class="ln c" data-t="Хоосон мөр" data-tip="Толгой ба их биеийг тусгаарлана.">⏎</span><span class="ln" data-t="Их бие (body)" data-tip="Хүссэн файлын агуулга өөрөө. хөтөч үүнийг задлан шинжилж (parse), дэлгэцэнд гаргана.">&lt;!DOCTYPE html&gt;
+&lt;html&gt;…&lt;/html&gt;</span></pre>
+  </div>
+ </div>
+ <div class="detail"><p><b>Өөрөө туршаарай:</b> хөтөчт <kbd>F12</kbd> → <b>Network</b> → хуудсаа шинэчлээд дурын мөр дээр дарна. Яг энэ бичвэртэй адил зүйл харагдана. Мөр бүр дээр дарж тайлбарыг уншаарай.</p></div>
+ <aside class="notes">
+  <p>HTTP бол хүний уншиж болохуйц текстэн протокол — энэ нь вебийн амжилтын нэг шалтгаан. хөтөч хүсэлт илгээж хариу хүлээн авна; сервер хүсэлтийг TCP холболтоос уншиж, хариуг түүн рүү бичнэ. Мөр бүр дээр хулганаа аваачиж тайлбарыг нь уншуулаарай.</p>
+  <p>Хоосон мөрийг заавал онцлоорой: сервер толгой хэзээ дуусахыг зөвхөн үүгээр мэддэг. Оюутнууд дараа нь өөрсдөө сервер бичихэд хамгийн их андуурдаг газар.</p>
+  <p class="ask">Дасгал (2 мин): Оюутнууд F12 → Network нээгээд num.edu.mn-ийн эхний хүсэлтийн Status, Content-Type-ийг хэлнэ. Хэн нэгэн 304 гэсэн код харвал — кэшийн тухай дараагийн хичээлийн гүүр болно.</p>
+ </aside>
+</section>
+
+<!-- 4 · Серверийн гогцоо -->
+<section id="s-loop">
+ <h2>Веб сервер хэрхэн ажилладаг вэ</h2>
+ <p class="lead">Нэг төгсгөлгүй давталт. <b>keep-alive</b> тохиргоог асааж, ялгааг тоолуураар харьцуулаарай.</p>
+ <div class="loop">
+  <div class="node" data-t="хөтөч" data-tip="Клиент. TCP холболтыг эхлүүлж, хүсэлт илгээнэ.">
+   <svg width="48" height="38" viewBox="0 0 44 36"><rect x="2" y="2" width="40" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M0 32h44" stroke="currentColor" stroke-width="4"/></svg>хөтөч</div>
+  <div class="wire closed" id="wire"><span class="wlabel" id="wlabel">холболт хаалттай</span><span class="pkt" id="pkt"></span></div>
+  <div class="node" data-t="Веб сервер" data-tip="Нэг хүсэлтийг дуусгаад дараагийнх руу шилждэг энгийн загвар. Бодит серверүүд олон хүсэлтийг зэрэг боловсруулдаг (дараагийн слайд).">
+   <svg width="48" height="38" viewBox="0 0 44 36"><g class="gear" id="gear"><circle cx="22" cy="18" r="9" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="5 3.4"/><circle cx="22" cy="18" r="4" fill="currentColor"/></g></svg>Веб сервер</div>
+ </div>
+ <ol class="steps" id="steps">
+  <li data-t="1. accept()" data-tip="Сервер порт дээр хүлээж байгаад шинэ TCP холболтыг хүлээн авна. TCP-ийн 'гар барих' (handshake) нь хоёр тийш хэдэн пакет солилцоно — цаг зарцуулдаг.">TCP холболт хүлээн авах</li>
+  <li data-t="2. read()" data-tip="Холболтоос хүсэлтийн текстийг хоосон мөр хүртэл уншина.">HTTP хүсэлт унших</li>
+  <li data-t="3. process" data-tip="Хүсэлтийг боловсруулах: файл унших, програм ажиллуулах, өгөгдлийн сан руу хандах. Дараагийн слайдуудын гол сэдэв.">Хүсэлтийг боловсруулах</li>
+  <li data-t="4. write()" data-tip="Төлөвийн мөр, толгой, их биеийг холболт руу бичнэ.">HTTP хариу бичих</li>
+  <li data-t="5. close()" data-tip="Холболтыг хаана. Гэхдээ 'Connection: keep-alive' байвал энэ алхмыг алгасаж, 2-р алхам руу буцна.">Холболтыг хаах</li>
+ </ol>
+ <div class="row">
+  <button class="pri" id="lplay">▶ Эхлүүлэх</button>
+  <button id="lstep">Нэг алхам ›</button>
+  <label class="sw"><input type="checkbox" id="ka"> keep-alive</label>
+  <button id="lreset">Тэглэх</button>
+ </div>
+ <div class="stats"><span><b id="cConn">0</b>TCP холболт</span><span><b id="cReq">0</b>хүсэлт</span></div>
+ <aside class="notes">
+  <p>Эхлээд keep-alive-гүйгээр "▶ Эхлүүлэх" дараад 3–4 хүсэлт явуулна. Хүсэлт бүрт шинэ TCP холболт нээгдэж байгааг тоолуураар харуулаарай.</p>
+  <p>Дараа нь тэглээд keep-alive асаана. Одоо 5-р алхам алгасагдаж, нэг холболтоор олон хүсэлт явна. Нэг вэб хуудас HTML, CSS, JS, хэдэн арван зураг гээд 50–100 хүсэлт илгээдэг тул энэ хэмнэлт маш чухал.</p>
+  <p class="ask">Асуулт: "Холболтыг хэзээ ч хаахгүй байвал серверт ямар асуудал үүсэх вэ?" (Нээлттэй холболт бүр санах ой, файл тодорхойлогч эзэлнэ → timeout хэрэгтэй.)</p>
+ </aside>
+</section>
+
+<!-- 5 · Файл унших -->
+<section>
+ <h2>Файл унших: дарааллан эсвэл зэрэг үү?</h2>
+ <div class="two">
+  <div>
+<pre class="code"><span class="ln" data-t="open()" data-tip="Үйлдлийн системээс файлыг нээж өгөхийг хүснэ. Файл кэшид байхгүй бол дискээс хайна — удаан байж болно."><span class="k">int</span> fd = open(<span class="s">"index.html"</span>);</span><span class="ln" data-t="read()" data-tip="Файлын агуулгыг санах ой руу уншина. Диск санах ойгоос мянга дахин удаан тул энд хүлээлт үүснэ."><span class="k">int</span> len = read(fd, buf, size);</span><span class="ln" data-t="write() — толгой" data-tip="Эхлээд 'HTTP/1.1 200 OK' болон толгойнуудыг TCP холболт руу бичнэ.">write(conn, header, hlen);</span><span class="ln" data-t="write() — их бие" data-tip="Дараа нь файлын агуулгыг бичнэ. Сүлжээ удаан бол энд бас хүлээлт гарна.">write(conn, buf, len);</span></pre>
+   <ul class="pts" style="margin-top:24px">
+    <li><b>open</b>, <b>read</b> — дискийг хүлээнэ, CPU сул зогсоно.</li>
+    <li>Хүсэлт бүрт <span class="t" data-t="Thread ба процесс" data-tip="Процесс — тусдаа санах ойтой програм. Thread — нэг процесс доторх зэрэгцэн ажиллах урсгал; хөнгөн боловч санах ойгоо хуваалцдаг.">thread</span> → хүлээлтүүд давхцана.</li>
+   </ul>
+  </div>
+  <div>
+   <div class="row" style="margin-bottom:8px">
+    <button id="mSeq" aria-pressed="true">Дараалан</button>
+    <button id="mPar" aria-pressed="false">Хүсэлт бүрт thread</button>
+   </div>
+   <div id="tl"></div>
+   <div class="legend"><span><i style="background:var(--brand)"></i>CPU</span><span><i style="background:var(--warn)"></i>дискийг хүлээх</span><span><i style="background:var(--ok)"></i>хариу бичих</span></div>
+   <p style="margin:0">Нийт хугацаа: <span class="total" id="tot">–</span></p>
+  </div>
+ </div>
+ <div class="detail"><p>Хугацааг ойлгомжтой болгох үүднээс нөхцөлт нэгжээр харуулав. Өнгөт хэсэг бүр дээр дарж юу хийж байгааг харна уу.</p></div>
+ <aside class="notes">
+  <p>Хамгийн энгийн тохиолдол — статик файл. Код дөрвөн мөр л байна, гэхдээ open, read хоёр дисктэй харьцах тул CPU-ийн хувьд "үүрд" хүлээнэ.</p>
+  <p>Баруун талын симуляцийг ашиглаарай: "Дараалан" горимд дараагийн хүсэлт өмнөх нь дискийг хүлээж байх хооронд зүгээр зогсоно. "Хүсэлт бүрт thread" дээр дарахад хүлээлтүүд давхцаж, нийт хугацаа огцом багасна. Гол санаа: <b>хүлээлтийг давхцуулах</b>.</p>
+  <p class="ask">Асуулт: "Хүсэлт бүрт thread эхлүүлэх нь үргэлж зөв үү? 10 000 хүсэлт зэрэг ирвэл?" — thread pool, nginx/Node.js-ийн event loop руу гүүр тавина.</p>
+ </aside>
+</section>
+
+<!-- 6 · cgi-bin -->
+<section>
+ <h2>cgi-bin: хүсэлт бүрт шинэ процесс</h2>
+ <p class="lead" style="max-width:none;margin-bottom:12px"><code>/index.php</code> ирвэл сервер файл биш, <b>програм ажиллуулж</b> HTML үүсгэнэ.</p>
+ <svg id="arch6" viewBox="0 0 1000 390" style="width:100%;height:330px;display:block" role="img" aria-label="Веб хөтөч ба сервер компьютерын дотоод бүтэц">
+   <path d="M182 160 H318" stroke="var(--brand)" stroke-width="5"/>
+   <rect x="212" y="124" width="76" height="28" rx="14" fill="var(--accent)"/><text x="250" y="144" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="600" font-size="15" fill="#fff">HTTP</text>
+   <path d="M412 168 V232" class="ln6" id="lWD"/>
+   <path d="M500 120 H556" class="ln6" id="lWP"/>
+   <path d="M600 162 L492 248" class="ln6" id="lPD"/>
+   <path d="M770 205 H838" stroke="var(--brand)" stroke-width="5" stroke-dasharray="10 7"/>
+   <text x="804" y="186" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="600" font-size="15" fill="var(--muted)">LAN</text>
+   <path d="M750 140 C790 150 800 190 838 200" class="ln6" id="lPB"/>
+   <g id="gB" class="g6" data-t="Веб хөтөч" data-tip="Хэрэглэгчийн хөтөч. Хүсэлт илгээгээд хариу ирэхийг хүлээнэ. Хариу статик файл уу, програмын үүсгэсэн HTML уу гэдгийг ялгаж мэддэггүй — хоёулаа л HTML.">
+    <rect class="bx" x="20" y="106" width="162" height="110" rx="10"/>
+    <rect x="20" y="106" width="162" height="22" rx="10" fill="var(--brand)"/>
+    <rect x="38" y="142" width="96" height="9" rx="4" fill="var(--line)"/><rect x="38" y="160" width="126" height="9" rx="4" fill="var(--line)"/><rect x="38" y="178" width="110" height="9" rx="4" fill="var(--line)"/>
+    <path d="M4 226 h194 l-12 14 h-170z" fill="var(--brand)"/>
+    <text x="101" y="278" text-anchor="middle" class="lb6">Веб хөтөч</text>
+   </g>
+   <g data-t="Сервер компьютер" data-tip="Нэг физик эсвэл виртуал машин. Дотор нь веб сервер процесс тасралтгүй ажиллаж, диск дээр сайтын файлууд хадгалагдана. Шаардлагатай үед шинэ процесс үүсгэнэ.">
+    <rect x="318" y="26" width="452" height="348" rx="18" fill="none" stroke="var(--brand)" stroke-width="4"/>
+    <text x="340" y="58" class="lb6" style="font-size:20px">Сервер компьютер</text>
+   </g>
+   <g id="gW" class="g6" data-t="Веб сервер процесс" data-tip="Apache эсвэл nginx. Порт 80/443 дээр үргэлж ажиллаж байдаг. Статик файлыг өөрөө уншиж илгээнэ; .php хүсэлт ирвэл PHP програмыг шинэ процесст ажиллуулна.">
+    <rect class="bx" x="330" y="76" width="170" height="92" rx="12"/>
+    <text x="415" y="112" text-anchor="middle" class="lb6" style="font-size:18px">Веб сервер</text>
+    <text x="415" y="136" text-anchor="middle" class="sm6">Apache · порт 80</text>
+   </g>
+   <g id="gP" class="g6 ghost" data-t="PHP процесс" data-tip="Хүсэлт бүрт шинээр үүсдэг (fork + exec). PHP тайлбарлагч index.php-г уншиж ажиллуулна, өгөгдлийн сангаас өгөгдөл татаж HTML үүсгэнэ. Хариу явсны дараа процесс устана.">
+    <rect class="bx" x="558" y="76" width="192" height="92" rx="12" stroke-dasharray="8 6"/>
+    <text x="654" y="112" text-anchor="middle" class="lb6" style="font-size:18px">PHP процесс</text>
+    <text x="654" y="136" text-anchor="middle" class="sm6 mono6">php index.php</text>
+    <text x="654" y="157" text-anchor="middle" class="sm6" id="pState">ажиллаагүй</text>
+   </g>
+   <g id="gD" class="g6" data-t="Диск" data-tip="Сайтын файлууд хадгалагдана: статик HTML, CSS, зураг болон PHP скриптүүд. Дискээс унших нь санах ойгоос хамаагүй удаан (5-р слайд).">
+    <path class="bx" d="M340 250 v90 a80 20 0 0 0 160 0 v-90"/>
+    <ellipse class="bx" cx="420" cy="250" rx="80" ry="20" style="fill:var(--tint)"/>
+    <text x="420" y="292" text-anchor="middle" class="sm6 mono6" id="fHtml">index.html</text>
+    <text x="420" y="316" text-anchor="middle" class="sm6 mono6" id="fPhp">index.php</text>
+    <text x="560" y="345" class="lb6" style="font-size:18px">Диск</text>
+   </g>
+   <g id="gDB" class="g6" data-t="Өгөгдлийн сан" data-tip="Ихэвчлэн тусдаа сервер дээр (MySQL, PostgreSQL). PHP програм SQL асуулга илгээж мэдээ, хэрэглэгчийн өгөгдлийг (модель) авна.">
+    <path class="bx" d="M840 150 v100 a68 18 0 0 0 136 0 v-100"/>
+    <ellipse class="bx" cx="908" cy="150" rx="68" ry="18" style="fill:var(--tint)"/>
+    <text x="908" y="300" text-anchor="middle" class="lb6" style="font-size:19px">Өгөгдлийн</text>
+    <text x="908" y="323" text-anchor="middle" class="lb6" style="font-size:19px">сан</text>
+   </g>
+   <circle id="tok" r="13" cx="0" cy="0" fill="var(--accent)" stroke="#fff" stroke-width="3" opacity="0"/>
+ </svg>
+ <div class="two wide-r" style="margin-top:8px">
+  <div>
+   <div class="row">
+    <button id="runA">index.html</button>
+    <button class="pri" id="runB">index.php</button>
+   </div>
+   <div class="pc"><span class="plus">динамик хуудас</span><span class="minus">процесс үүсгэх нь <span class="t" data-t="Яагаад зардалтай вэ?" data-tip="Процесс үүсгэх, тайлбарлагч ачаалах, өгөгдлийн сантай шинээр холбогдох алхмууд хүсэлт бүрт давтагдана. Иймээс FastCGI, PHP-FPM гэх мэт процессоо дахин ашигладаг шийдлүүд гарсан.">үнэтэй</span></span></div>
+  </div>
+  <div class="log" id="log6"><span class="c"># серверийн лог</span></div>
+ </div>
+ <div class="detail"><p><b>CGI</b> (Common Gateway Interface) — веб сервер ба гадаад програмын хоорондох стандарт. Давуу тал: хуудас бүр хэрэглэгч бүрт өөр байж болно. Сул тал: хүсэлт бүрт процесс эхлүүлэх нь үнэтэй.</p></div>
+ <aside class="notes">
+  <p>Эхлээд "index.html"-ийг дар: хүсэлт сервер дотор зөвхөн веб сервер процесс ба дискний хооронд явна. Дараа нь "index.php": тасархай хүрээтэй PHP процесс шинээр "төрж", диск, өгөгдлийн сан руу хандаад, хариу явмагц алга болно. Логийн алхмуудыг тоолуулж харьцуулаарай.</p>
+  <p>CGI (Common Gateway Interface) — сервер ба гадаад програмын хоорондох стандарт. 1990-ээд оны веб яг ингэж динамик болсон: /cgi-bin/ хавтаст байгаа програмыг сервер ажиллуулдаг байв. Хүсэлт бүрт шинэ процесс — энэ нь өнөөдөр бидний ашигладаг PHP-FPM, урт хугацаанд ажилладаг Node.js сервер зэрэг шийдлүүдийн үүсэл.</p>
+  <p class="ask">Асуулт: "Оюутны бүртгэлийн нүүр хуудсыг статик файл болгож болох уу? Яагаад?" (Үгүй — хэрэглэгч бүрийн өгөгдөл өөр.)</p>
+ </aside>
+</section>
+
+<!-- 7 · MVC -->
+<section id="s-mvc">
+ <h2>Хоёрдугаар үеийн фреймворк: MVC</h2>
+ <p class="lead"><code>/hello?name=Бат</code> хүсэлт дөрвөн алхмаар хариу болно.</p>
+ <div class="flow" id="flow">
+  <div data-t="Controller" data-tip="Маршрут (route) нь URL-ыг тохирох функцтэй холбоно. Controller хүсэлтээс параметрүүдийг авч, бусад хэсгийг удирдана."><small>1</small><b>Controller</b><p>URL-аас параметр задална</p></div>
+  <div data-t="Model" data-tip="Өгөгдлийн сантай харьцдаг давхарга. ORM/ODM (Eloquent, ActiveRecord, Mongoose) нь кодыг SQL эсвэл MongoDB асуулга болгоно."><small>2</small><b>Model</b><p>Өгөгдлийн сангаас татна</p></div>
+  <div data-t="View" data-tip="HTML загвар (EJS, Blade, ERB). Загвар доторх хувьсагчдыг өгөгдлөөр сольж эцсийн HTML үүсгэнэ."><small>3</small><b>View</b><p>HTML загварыг бөглөнө</p></div>
+  <div data-t="Хариу" data-tip="Үүссэн HTML-ийг HTTP хариугаар илгээнэ. хөтөч зөвхөн эцсийн HTML-ийг хардаг: серверийн код хэрэглэгч рүү хэзээ ч очихгүй."><small>4</small><b>Хариу</b><p>HTML-ийг хөтөчт илгээнэ</p></div>
+ </div>
+ <div class="row"><button class="pri" id="flowplay">▶ Дагаж үзэх</button></div>
+ <div class="detail"><p><b>MVC:</b> Model — өгөгдөл, View — харагдах байдал, Controller — хоёрыг холбогч. Дараагийн слайдад алхам бүрийн кодыг гурван фреймворк дээр харьцуулна.</p></div>
+ <aside class="notes">
+  <p>MVC загварыг энд анх танилцуулна: Model — өгөгдөл, View — харагдах байдал, Controller — хоёрыг холбогч. Сервер хүсэлт бүрт controller програм ажиллуулна. "▶ Дагаж үзэх" дарж дөрвөн алхмыг дарааллаар нь тайлбарла.</p>
+  <p class="ask">Асуулт: "Хэрэв name параметргүй ирвэл аль алхамд алдаа гарах вэ?" (2-р алхамд user нь null болж, 3-р алхамд загвар алдаа өгнө — оролтыг шалгах хэрэгтэй.)</p>
+ </aside>
+</section>
+
+<!-- 8 · Фреймворкийн код -->
+<section>
+ <h2>Код дээр: санаа ижил, бичиглэл өөр</h2>
+ <div class="row" id="fw" role="group" aria-label="Фреймворк" style="margin-bottom:14px">
+  <button data-fw="ex" aria-pressed="true">Express · Node.js</button>
+  <button data-fw="lv" aria-pressed="false">Laravel · PHP</button>
+  <button data-fw="rb" aria-pressed="false">Rails · Ruby</button>
+ </div>
+ <div class="tabs" role="tablist" id="tabs">
+  <button role="tab" aria-selected="true" data-i="0">1 · Controller</button>
+  <button role="tab" aria-selected="false" data-i="1">2 · Model</button>
+  <button role="tab" aria-selected="false" data-i="2">3 · View</button>
+  <button role="tab" aria-selected="false" data-i="3">4 · Хариу</button>
+ </div>
+ <div class="two wide-l">
+  <div><p id="fname"></p><pre class="code" id="mvc"></pre></div>
+  <p id="mvcx"></p>
+ </div>
+ <aside class="notes">
+  <p>Эхлээд Express дээр дөрвөн табыг дарааллаар нь үзүүл — энэ бол оюутнуудын лаборатори дээр бичих код.</p>
+  <p>Дараа нь аль нэг таб дээр байхдаа Laravel, Rails руу солиорой: алхам нь яг хэвээр, зөвхөн бичиглэл өөрчлөгдөнө. 2-р алхамд ялгааг онцол: Laravel, Rails нь ORM-ээр SQL үүсгэдэг бол MERN-д Mongoose MongoDB руу баримт хайдаг. 6-р слайдын index.php-ийг Laravel-тэй харьцуулбал "энгийн скриптээс фреймворк руу" шилжилт тод харагдана.</p>
+  <p>JavaScript хаана вэ? Энэ үеийн фреймворкуудад JS бол зураг, CSS шиг HTML-д хавсаргадаг нэг asset л байв. MERN-д 3-р алхам (View) серверээс хөтөч дахь React руу шилждэг — дараагийн слайд.</p>
+ </aside>
+</section>
+
+<!-- 9 · JS фреймворкийн үе -->
+<section id="s-spa">
+ <h2>JavaScript фреймворкийн үе</h2>
+ <p class="lead" style="max-width:none">Сервер HTML үүсгэхээ больж, <b>статик файл</b> ба <b>өгөгдөл (JSON)</b> л өгнө.</p>
+ <div class="two">
+  <div>
+   <button id="load8">1 · Эхний ачаалалт</button>
+   <div class="files" id="files"><span class="chip">index.html</span><span class="chip">app.css</span><span class="chip">app.js</span></div>
+   <table>
+    <thead><tr><th><span class="t" data-t="CRUD" data-tip="Create, Read, Update, Delete — өгөгдөл дээрх дөрвөн үндсэн үйлдэл. REST API-д HTTP-ийн дөрвөн аргатай харгалзана.">CRUD</span></th><th>HTTP</th><th>MongoDB</th></tr></thead>
+    <tbody>
+     <tr><td>Create</td><td><code>POST</code></td><td><code>insertOne()</code></td></tr>
+     <tr><td>Read</td><td><code>GET</code></td><td><code>find()</code></td></tr>
+     <tr><td>Update</td><td><code>PUT</code></td><td><code>updateOne()</code></td></tr>
+     <tr><td>Delete</td><td><code>DELETE</code></td><td><code>deleteOne()</code></td></tr>
+    </tbody>
+   </table>
+  </div>
+  <div>
+   <div class="row"><span style="font-size:var(--fs-sm);font-weight:650">2 · API:</span><button data-op="c">Create</button><button data-op="r">Read</button><button data-op="u">Update</button><button data-op="d">Delete</button></div>
+   <ul class="list" id="slist"></ul>
+   <pre class="log" id="log8"></pre>
+  </div>
+ </div>
+ <div class="detail"><p>SQL-д харгалзах нь: <code>INSERT</code>, <code>SELECT</code>, <code>UPDATE</code>, <code>DELETE</code>. Жишээ өгөгдөл ашиглав. Сессийн мэдээлэл (нэвтрэлт)-ийг дараагийн хичээлээр үзнэ.</p></div>
+ <aside class="notes">
+  <p>Энэ бол өнөөгийн React, Vue, Angular аппуудын бүтэц. Эхлээд "Эхний ачаалалт"-ыг дарж гурван статик файл ирэхийг харуул — эндээс хойш хуудас дахин ачаалагдахгүй.</p>
+  <p>Дараа нь CRUD товчнуудыг дарж, хүсэлт бүр JSON буцааж байгааг харуул. Сервер HTML үүсгэхээ больсон: зөвхөн өгөгдөл өгнө, HTML-ийг хөтөч дахь JS үүсгэнэ. Энэ нь 7–8-р слайдтай харьцуулахад View давхарга серверээс хөтөч руу шилжсэн гэсэн үг. SQL-д харгалзах нь INSERT, SELECT, UPDATE, DELETE.</p>
+  <p class="ask">Асуулт: "Энэ загварт серверийн ачаалал багассан уу, ихэссэн үү? Хайлтын систем (Google)-д ямар нөлөөтэй вэ?" — SSR, Next.js-ийн тухай сонирхол төрүүлэх.</p>
+ </aside>
+</section>
+
+<!-- 10–13 · Quiz: script доор үүсгэнэ -->
+
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+/* ---------- quiz slides (reveal.js эхлэхээс өмнө үүсгэнэ) ---------- */
+const Q=[
+ {q:'keep-alive асаалттай үед хүсэлт бүрт аль алхам давтагдахгүй вэ?',o:['HTTP хүсэлт унших','TCP холболт нээх, хаах','HTTP хариу бичих','Хүсэлтийг боловсруулах'],a:1,s:4,e:'Нэг TCP холболт нээлттэй үлдэж, олон хүсэлт түүгээр дамжина. Холболт нээх, хаах зардал хэмнэгдэнэ.'},
+ {q:'Статик файл өгөхөд open() ба read() яагаад удаан байж болох вэ?',o:['HTTP протокол удаан','Дисктэй харьцах шаардлагатай','хөтөч хүлээлгэдэг','CPU-ийн тооцоолол их'],a:1,s:5,e:'Диск санах ойгоос хамаагүй удаан. Энэ хүлээлтийн үед CPU сул байдаг тул олон хүсэлтийг зэрэг боловсруулах нь ашигтай.'},
+ {q:'cgi-bin аргын гол сул тал юу вэ?',o:['Зөвхөн статик хуудас өгдөг','Өгөгдлийн сан ашиглаж чаддаггүй','Хүсэлт бүрт шинэ процесс эхлүүлдэг','HTTP-ийн оронд өөр протокол хэрэгтэй'],a:2,s:6,e:'Процесс үүсгэх, тайлбарлагч ачаалах нь хүсэлт бүрт давтагдах зардал. Иймээс FastCGI, урт хугацаанд ажилладаг серверүүд гарсан.'},
+ {q:'React/Vue апп-д сервер голчлон юу хийдэг вэ?',o:['Хуудас бүрийн HTML-ийг үүсгэнэ','Статик файл өгч, өгөгдлийн CRUD хийнэ','хөтөчын JS-ийг ажиллуулна','Зөвхөн зураг хадгална'],a:1,s:9,e:'HTML-ийг хөтөч дахь JS үүсгэдэг. Сервер статик файлууд болон JSON API (CRUD)-аар өгөгдөл өгдөг.'}];
+const NOTES_FIRST='<p>Асуултуудыг ангиар хамт хариулах (гараа өргөж санал өгөх) эсвэл утсаараа нээлгэж бие даан хийлгэж болно. Хамгийн олон буруу хариулсан асуултыг дахин тайлбарла.</p>';
+const NOTES_LAST='<p class="ask">Эхний слайдын асуулт руу буцъя: "num.edu.mn гэж бичээд Enter дарахад юу болдог вэ?" — Одоо оюутнууд TCP холболт, HTTP хүсэлт, сервер дээрх боловсруулалт, хариуг дарааллаар нь хэлж чадах ёстой.</p>';
+const slidesEl=$('.reveal .slides');
+Q.forEach((it,qi)=>{
+  const sec=document.createElement('section');
+  const h=document.createElement('h2');h.textContent='Өөрийгөө шалгах ';
+  const sc=document.createElement('span');sc.className='script';sc.style.cssText='font-size:.7em;font-weight:400;color:var(--accent-ink)';sc.textContent=(qi+1)+' / '+Q.length;h.appendChild(sc);
+  const p=document.createElement('p');p.className='qtext';p.textContent=it.q;
+  const os=document.createElement('div');os.className='opts';
+  const fb=document.createElement('p');fb.className='fb';
+  it.o.forEach((t,oi)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{
+    [...os.children].forEach(x=>x.classList.remove('right','wrong'));
+    if(oi===it.a){b.classList.add('right');fb.textContent='Зөв! '+it.e}
+    else{b.classList.add('wrong');fb.textContent='Дахин бодоорой. Зөвлөмж: '+it.s+'-р слайдыг санаарай.'}
+  };os.appendChild(b)});
+  const n=document.createElement('aside');n.className='notes';
+  n.innerHTML=(qi===0?NOTES_FIRST:'')+(qi===Q.length-1?NOTES_LAST:'')+'<p>Зөв хариулт: '+it.o[it.a]+'</p>';
+  sec.append(h,p,os,fb,n);slidesEl.appendChild(sec);
+});
+
+/* ---------- slide 4: server loop ---------- */
+const steps=$$('#steps li'),pkt=$('#pkt'),wire=$('#wire'),wl=$('#wlabel'),gear=$('#gear');
+let st=-1,timer=null,conn=0,req=0;
+function anim(c){pkt.className='pkt';void pkt.offsetWidth;if(c)pkt.classList.add(c)}
+function doStep(){
+  const ka=$('#ka').checked;
+  st = st===-1?0 : st===0?1 : st===1?2 : st===2?3 : st===3?(ka?1:4) : 0;
+  steps.forEach((li,i)=>{li.classList.toggle('on',i===st);li.classList.toggle('skip',ka&&i===4)});
+  gear.classList.toggle('spin',st===2);
+  if(st===0){conn++;wire.classList.remove('closed');wl.textContent='TCP гар барих';anim('s')}
+  if(st===1){req++;wl.textContent='GET /index.html';anim('r')}
+  if(st===2){wl.textContent='боловсруулж байна…';anim('')}
+  if(st===3){wl.textContent='200 OK + HTML';anim('l')}
+  if(st===4){wire.classList.add('closed');wl.textContent='холболт хаалттай';anim('')}
+  $('#cConn').textContent=conn;$('#cReq').textContent=req;
+}
+function stopLoop(){if(timer){clearInterval(timer);timer=null;$('#lplay').textContent='▶ Эхлүүлэх'}}
+$('#lplay').onclick=()=>{if(timer)stopLoop();else{doStep();timer=setInterval(doStep,1900);$('#lplay').textContent='❚❚ Зогсоох'}};
+$('#lstep').onclick=()=>{stopLoop();doStep()};
+$('#ka').onchange=()=>steps[4].classList.toggle('skip',$('#ka').checked);
+$('#lreset').onclick=()=>{stopLoop();st=-1;conn=0;req=0;$('#cConn').textContent=0;$('#cReq').textContent=0;steps.forEach(l=>l.classList.remove('on'));wire.classList.add('closed');wl.textContent='холболт хаалттай';gear.classList.remove('spin');anim('')};
+
+/* ---------- slide 5: timeline ---------- */
+const arr=[0,.5,1,1.5],D={cpu:1,disk:6,wr:1},SC=36,tl=$('#tl');
+tl.innerHTML=arr.map((a,i)=>`<div class="trow"><span>Хүсэлт ${i+1}</span><div class="track">`+
+ ['cpu','disk','wr'].map(k=>`<span class="seg ${k}" id="g${i}${k}" data-t="Хүсэлт ${i+1}" data-tip="${k==='cpu'?'Хүсэлтийг уншиж задлах (CPU).':k==='disk'?'open/read: дискнээс файл ирэхийг хүлээж байна. CPU энэ үед сул.':'Хариуг TCP холболт руу бичих.'}"></span>`).join('')+`</div></div>`).join('');
+function sim(par){
+  let prev=0,end=0;
+  arr.forEach((a,i)=>{
+    let s=par?a:Math.max(a,prev);
+    ['cpu','disk','wr'].forEach(k=>{const g=$('#g'+i+k);g.style.transitionDelay=(i*120)+'ms';g.style.left=(s/SC*100)+'%';g.style.width=(D[k]/SC*100)+'%';s+=D[k]});
+    prev=s;end=Math.max(end,s);
+  });
+  $('#tot').textContent=end+' нэгж';
+  $('#mSeq').setAttribute('aria-pressed',!par);$('#mPar').setAttribute('aria-pressed',par);
+}
+$('#mSeq').onclick=()=>sim(false);$('#mPar').onclick=()=>sim(true);sim(false);
+
+/* ---------- slide 6: server internals ---------- */
+const log6=$('#log6'),tok=$('#tok');let busy6=false;
+const P6={B:[182,160],W:[415,122],D:[420,268],P:[654,122],DB:[908,200]};
+const G6={B:'gB',W:'gW',D:'gD',P:'gP',DB:'gDB'};
+const RUNS={
+ A:{t:'статик: GET /index.html',s:[
+  ['B','← GET /index.html'],['W','Apache: .html → дискнээс файл уншина','lWD'],['D','open("index.html"), read(...)','lWD','fHtml'],
+  ['W','толгой + файлын агуулгыг холболт руу бичнэ','lWD'],['B','→ 200 OK (бэлэн файл)',0,0,1]],end:'# нийт 5 алхам, шинэ процесс үүсээгүй'},
+ B:{t:'cgi-bin: GET /index.php',s:[
+  ['B','← GET /index.php'],['W','Apache: .php → шинэ процесст ажиллуулна','lWP'],
+  ['P','fork() + exec("php index.php")','lWP',0,0,'spawn'],
+  ['D','PHP: index.php скриптийг уншина','lPD','fPhp'],['P','скрипт ажиллаж эхэллээ','lPD'],
+  ['DB','SELECT title FROM news LIMIT 5;','lPB'],['P','загвар + өгөгдөл → HTML','lPB'],
+  ['W','PHP-ийн HTML-ийг авлаа','lWP'],['B','→ 200 OK (шинээр үүсгэсэн HTML)',0,0,1,'kill']],end:'# нийт 9 алхам, 1 нь шинэ процесс'}};
+function line6(txt,cls){const e=document.createElement('span');if(cls)e.className=cls;e.textContent=txt+'\n';log6.appendChild(e);log6.scrollTop=log6.scrollHeight}
+function clear6(){$$('#arch6 .on').forEach(e=>e.classList.remove('on'));$$('#arch6 .hot').forEach(e=>e.classList.remove('hot'))}
+function setP(alive){$('#gP').classList.toggle('ghost',!alive);$('#pState').textContent=alive?'ажиллаж байна':'ажиллаагүй'}
+function run6(k){
+  if(busy6)return;busy6=true;const R=RUNS[k];clear6();setP(false);
+  log6.textContent='';line6('# '+R.t,'c');
+  tok.style.transition='none';tok.style.transform=`translate(${P6.B[0]}px,${P6.B[1]}px)`;tok.style.fill='var(--accent)';tok.style.opacity=1;void tok.getBoundingClientRect();tok.style.transition='';
+  R.s.forEach((st,i)=>setTimeout(()=>{
+    const [pos,msg,ln,file,resp,ev]=st;clear6();
+    if(ev==='spawn')setP(true);
+    $('#'+G6[pos]).classList.add('on');if(ln)$('#'+ln).classList.add('on');if(file)$('#'+file).classList.add('hot');
+    if(resp)tok.style.fill='var(--ok)';
+    tok.style.transform=`translate(${P6[pos][0]}px,${P6[pos][1]}px)`;
+    line6(msg);
+    if(i===R.s.length-1)setTimeout(()=>{if(ev==='kill'){setP(false);line6('PHP процесс дуусаж устлаа')}line6(R.end,'c');clear6();tok.style.opacity=0;busy6=false},1200);
+  },i*1200));
+}
+$('#runA').onclick=()=>run6('A');$('#runB').onclick=()=>run6('B');
+
+/* ---------- slide 7: MVC flow ---------- */
+const flow=$$('#flow > div');let flowT=null;
+function flowOn(i){flow.forEach((b,j)=>b.classList.toggle('on',i===j))}
+$('#flowplay').onclick=()=>{clearInterval(flowT);let i=0;flowOn(0);flowT=setInterval(()=>{i++;if(i>3){clearInterval(flowT);setTimeout(()=>flowOn(-1),1800);return}flowOn(i)},1800)};
+
+/* ---------- slide 8: framework code ---------- */
+const RESP=`HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+
+<h1>Сайн уу, Бат!</h1>
+<p>Хөтөлбөр: Мэдээллийн технологи</p>
+<ul>
+  <li>Веб аппликейшн</li>
+  <li>Python програмчлал</li>
+</ul>`;
+const X4='Үүссэн HTML-ийг HTTP хариугаар илгээнэ. хөтөч зөвхөн эцсийн HTML-ийг хардаг: серверийн код хэрэглэгч рүү хэзээ ч очихгүй.';
+const FW={
+ ex:[
+  {f:'server.js',c:`GET /hello?name=Бат HTTP/1.1
+
+// маршрут тодорхойлох
+app.get('/hello', hello);
+
+// Express параметрийг задалж өгнө:
+req.query   // { name: "Бат" }`,x:'Express маршрутаар аль функц ажиллахыг шийдээд, URL-ын параметрүүдийг req объект руу задална.'},
+  {f:'controllers/hello.js  (Mongoose)',c:`async function hello(req, res) {
+  const user = await User.findOne(
+    { name: req.query.name });
+  res.render('hello', { user });
+}
+
+// MongoDB руу илгээх асуулга:
+db.users.findOne({ name: "Бат" })`,x:'MERN-ийн M нь MongoDB. Mongoose нь JS объектоор асуулга бичих боломж өгнө: SQL-ийн оронд баримт (document) хайна.'},
+  {f:'views/hello.ejs',c:`<h1>Сайн уу, <%= user.name %>!</h1>
+<p>Хөтөлбөр: <%= user.major %></p>
+<ul>
+  <% user.courses.forEach(c => { %>
+    <li><%= c.title %></li>
+  <% }) %>
+</ul>`,x:'EJS загвар нь <%= %> доторх JavaScript-ийг утгаар нь сольж HTML үүсгэнэ. MERN-д энэ ажлыг ихэвчлэн React хөтөчт хийдэг (9-р слайд).'},
+  {f:'HTTP хариу',c:RESP,x:X4}],
+ lv:[
+  {f:'routes/web.php',c:`GET /hello?name=Бат HTTP/1.1
+
+// маршрут
+Route::get('/hello',
+  [HelloController::class, 'show']);
+
+// Laravel параметрийг задалж өгнө:
+$request->query('name')   // "Бат"`,x:'Laravel маршрут нь URL-ыг controller-ийн аргатай холбоно. Параметрүүд Request объектоор ирнэ.'},
+  {f:'HelloController.php  (Eloquent)',c:`public function show(Request $request)
+{
+  $name = $request->query('name');
+  $user = User::where('name', $name)->first();
+  return view('hello', ['user' => $user]);
+}
+
+-- Eloquent-ийн үүсгэсэн SQL:
+select * from users where name = 'Бат' limit 1`,x:'Eloquent ORM нь PHP кодыг SQL болгон хөрвүүлнэ. 6-р слайдын index.php-ээс ялгаа: код бүтэцтэй, процесс дахин ашиглагдана (PHP-FPM).'},
+  {f:'resources/views/hello.blade.php',c:`<h1>Сайн уу, {{ $user->name }}!</h1>
+<p>Хөтөлбөр: {{ $user->major }}</p>
+<ul>
+  @foreach ($user->courses as $c)
+    <li>{{ $c->title }}</li>
+  @endforeach
+</ul>`,x:'Blade загвар: {{ }} доторх утгыг HTML-д аюулгүйгээр (escape хийж) шигтгэнэ, @foreach нь давталт.'},
+  {f:'HTTP хариу',c:RESP,x:X4}],
+ rb:[
+  {f:'config/routes.rb',c:`GET /hello?name=Бат HTTP/1.1
+
+# маршрут
+get '/hello', to: 'hello#show'
+
+params   # { name: "Бат" }`,x:'Rails маршрут URL-ыг controller-ийн action-тай холбож, параметрүүдийг params-д хийнэ.'},
+  {f:'hello_controller.rb  (ActiveRecord)',c:`class HelloController < ApplicationController
+  def show
+    @user = User.find_by(name: params[:name])
+  end
+end
+
+-- ActiveRecord-ийн үүсгэсэн SQL:
+SELECT * FROM users WHERE name = 'Бат' LIMIT 1;`,x:'ActiveRecord ORM нь Ruby кодыг SQL болгоно. Эх CS142 лекцэд ашигласан жишээ.'},
+  {f:'app/views/hello/show.html.erb',c:`<h1>Сайн уу, <%= @user.name %>!</h1>
+<p>Хөтөлбөр: <%= @user.major %></p>
+<ul>
+  <% @user.courses.each do |c| %>
+    <li><%= c.title %></li>
+  <% end %>
+</ul>`,x:'ERB загвар: <%= %> доторх Ruby кодыг утгаар нь сольж HTML үүсгэнэ.'},
+  {f:'HTTP хариу',c:RESP,x:X4}]};
+let M=FW.ex,mIdx=0;
+const tabs=$$('#tabs button');
+function showM(i){mIdx=i;tabs.forEach((b,j)=>b.setAttribute('aria-selected',i===j));$('#fname').textContent=M[i].f;$('#mvc').textContent=M[i].c;$('#mvcx').textContent=M[i].x}
+tabs.forEach(b=>b.onclick=()=>showM(+b.dataset.i));
+$$('#fw button').forEach(b=>b.onclick=()=>{M=FW[b.dataset.fw];$$('#fw button').forEach(x=>x.setAttribute('aria-pressed',x===b));showM(mIdx)});
+showM(0);
+
+/* ---------- slide 9: CRUD ---------- */
+let db=[{id:1,name:'Бат',major:'МТ'},{id:2,name:'Сараа',major:'ПХ'}],nid=3;
+const extra=['Тэмүүлэн','Нандин','Анужин','Билгүүн'];
+function renderL(){const ul=$('#slist');ul.textContent='';db.forEach(s=>{const li=document.createElement('li');li.textContent=s.name+' · '+s.major;const id=document.createElement('code');id.textContent='id '+s.id;li.appendChild(id);ul.appendChild(li)})}
+function log8(reqTxt,res){$('#log8').textContent=reqTxt+'\n← '+JSON.stringify(res)}
+$$('[data-op]').forEach(b=>b.onclick=()=>{
+  const op=b.dataset.op;
+  if(op==='c'){const s={id:nid,name:extra[(nid-3)%extra.length],major:'МТ'};nid++;db.push(s);log8('→ POST /api/students\n  insertOne({name:"'+s.name+'"})',{status:201,data:s})}
+  if(op==='r'){log8('→ GET /api/students\n  find()',{status:200,count:db.length})}
+  if(op==='u'){if(!db.length)return log8('→ PUT /api/students/?',{status:404});db[0].major=db[0].major==='МТ'?'ПХ':'МТ';log8('→ PUT /api/students/'+db[0].id+'\n  updateOne({major:"'+db[0].major+'"})',{status:200,data:db[0]})}
+  if(op==='d'){const s=db.pop();if(!s)return log8('→ DELETE /api/students/?',{status:404,error:'олдсонгүй'});log8('→ DELETE /api/students/'+s.id+'\n  deleteOne({id:'+s.id+'})',{status:204})}
+  renderL();
+});
+renderL();$('#log8').textContent='# товч дарж хүсэлт илгээнэ үү';
+$('#load8').onclick=()=>{const c=$$('#files .chip');c.forEach(x=>x.classList.remove('in'));c.forEach((x,i)=>setTimeout(()=>x.classList.add('in'),150+i*450))};
+
+/* ---------- слайд солигдоход демонстрацыг зогсоох ---------- */
+Lecture.onSlide(sec=>{
+  if(sec.id!=='s-loop')stopLoop();
+  if(sec.id!=='s-mvc'){clearInterval(flowT);flowOn(-1)}
+});
+Lecture.start();
+}
+</script>
+</body>
+</html>

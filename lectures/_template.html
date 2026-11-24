@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="mn">
+<!--
+  ШИНЭ ЛЕКЦИЙН ЗАГВАР
+  1. Энэ файлыг хуулж нэрийг нь өөрчил (жишээ: "Node.js.html").
+  2. assets/js/course.js → lectures жагсаалтад { n, title, file } нэм.
+  3. <body data-lecture="N"> дугаарыг тааруул.
+
+  ДҮРЭМ (projector + утас):
+  · Нэг слайд — нэг санаа. Харагдах текст ~30 үгээс бага, ихдээ 3 мөр bullet.
+  · Хэмжээг бүү өөрчил: num-theme.css-ийн --fs-* хувьсагчийг ашигла (20px-ээс жижиг текст байхгүй).
+  · Багшийн тайлбар → <aside class="notes"> (S товч: speaker view).
+  · Оюутны нэмэлт тайлбар → <div class="detail"> (зөвхөн утсан дээр) эсвэл data-tip tooltip.
+  · Хөдөлдөг чимэглэлийн SVG-д class="loopy" өг — харагдахгүй үед автоматаар зогсоно.
+  · Слайд солигдоход демо зогсоох: Lecture.onSlide(sec => { ... }).
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лекцийн гарчиг — ICSI301</title>
+<script src="../assets/js/course.js"></script>
+<script src="../assets/js/lecture.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/num-theme.css">
+<style>
+/* зөвхөн энэ лекцийн демонстрацын CSS */
+</style>
+</head>
+<body data-lecture="0">
+<div class="reveal"><div class="slides">
+
+<!-- Нүүр слайд -->
+<section class="s-title" data-background-color="#10428C" data-background-image="../assets/bg_pattern.svg" data-background-size="72px" data-background-repeat="repeat" data-background-opacity=".14">
+ <div class="title-grid">
+  <div>
+   <img class="logo" src="../assets/num_logo_en.png" alt="МУИС-ийн лого">
+   <span class="script">интерактив лекц</span>
+   <h1 data-lecture="title">Лекцийн гарчиг</h1>
+   <p class="sub">Нэг өгүүлбэрээр: энэ лекц юуны тухай вэ</p>
+   <p class="meta"><b><span data-course="code"></span> <span data-course="title"></span></b> · <span data-course="instructor"></span><br><span data-course="universityShort"></span>, <span data-course="school"></span></p>
+  </div>
+  <div><!-- баруун талд: гол санааг харуулах SVG --></div>
+ </div>
+ <aside class="notes"><p>Ангиас асуух нээлтийн асуулт.</p></aside>
+</section>
+
+<!-- Энгийн слайд: гарчиг + нэг мөр + зураг/демо -->
+<section>
+ <h2>Слайдын гарчиг</h2>
+ <p class="lead">Гол санаа нэг өгүүлбэрээр. Нэр томьёонд <span class="t" data-t="Нэр томьёо" data-tip="Tooltip-ийн тайлбар энд.">tooltip</span> нэм.</p>
+ <div class="two">
+  <ul class="pts">
+   <li>Хамгийн ихдээ гурван мөр</li>
+   <li>Мөр бүр богино</li>
+  </ul>
+<pre class="code"><span class="ln" data-t="Мөр 1" data-tip="Кодын мөр бүрт тайлбар өгч болно."><span class="k">const</span> x = <span class="s">"жишээ"</span>;</span></pre>
+ </div>
+ <div class="detail"><p>Утсан дээр уншиж буй оюутанд зориулсан нэмэлт тайлбар.</p></div>
+ <aside class="notes"><p>Багшийн тайлбар, ангид асуух асуулт.</p></aside>
+</section>
+
+</div></div>
+<script>
+Lecture.onSlide(sec => { /* демо зогсоох г.м */ });
+Lecture.start();
+</script>
+</body>
+</html>
