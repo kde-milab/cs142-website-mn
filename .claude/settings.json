@@ -19,7 +19,13 @@
       "Bash(curl -s -o /dev/null localhost:3000/test/info)",
       "Bash(npm test *)",
       "Bash(echo \"exit=$?\")",
-      "PowerShell(Get-CimInstance Win32_Process -Filter \"name='node.exe'\" | Where-Object { $_.CommandLine -match 'webServer|vite' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; \"killed $\\($_.ProcessId\\)\" }; git -C .. status --short project6)"
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"name='node.exe'\" | Where-Object { $_.CommandLine -match 'webServer|vite' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; \"killed $\\($_.ProcessId\\)\" }; git -C .. status --short project6)",
+      "Bash(grep -v -E '\\\\.\\(png|jpg|jpeg|svg|woff2?\\)$')",
+      "Bash(wc -c project*.html)",
+      "Bash(sed 's/<[^>]*>//g')",
+      "Bash(grep -v '^\\\\s*$')",
+      "Bash(timeout 60 npx vite build)",
+      "Bash(timeout 60 npx eslint .)"
     ]
   }
 }

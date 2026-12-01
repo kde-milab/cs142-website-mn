@@ -1,422 +1,269 @@
-"use strict";
-
 /**
- * Mocha test of CS142 Project 7 web server session and input API. Run using
- * this command:
- *   node_modules/.bin/mocha sessionInputApiTest.js
+ * ICSI301 Төсөл 7-ын сесшн ба оролтын API-гийн Mocha тест. Ажиллуулахдаа энэ
+ * (test) хавтас дотроос:
+ *   npm install     (анх удаа)
+ *   npm test
+ *
+ * Тест ажиллуулахаас өмнө MongoDB болон веб сервер ажиллаж байх ёстой бөгөөд
+ * өгөгдлийн санг node loadDatabase.js командаар ачаалсан байх ёстой. Энэ тест
+ * өгөгдлийн санд сэтгэгдэл, зураг, хэрэглэгч нэмдэг тул дахин ажиллуулах бүрийн
+ * өмнө loadDatabase.js-ийг ажиллуулна.
  */
 
-const assert = require("assert");
-const _ = require("lodash");
-const fs = require("fs");
-const axios = require("axios");
-const FormData = require('form-data');
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
+const baseUrl = 'http://localhost:3000';
 
-const port = 3000;
-const host = "127.0.0.1";
+// Хариунд хэзээ ч байж болохгүй шинжүүд
+const secretProperties = ['password', 'password_digest', 'salt'];
 
-function makeFullUrl(url) {
-  return "http://" + host + ":" + port + url;
-}
-
-function assertEqualDates(d1, d2) {
-  return new Date(d1).valueOf() === new Date(d2).valueOf();
-}
 /**
- * MongoDB automatically adds some properties to our models. We allow these to
- * appear by removing them when before checking for invalid properties. This way
- * the models are permitted but not required to have these properties.
+ * Веб серверт хүсэлт явуулж, HTTP төлөв, хариу, сесшний күүкийг буцаана.
+ * body нь FormData бол multipart, бусад объект бол JSON хэлбэрээр илгээнэ.
  */
-function removeMongoProperties(model) {
-  const copy = JSON.parse(JSON.stringify(model));
-  delete copy._id;
-  delete copy.__v;
-  return copy;
+async function send(method, path, { body, cookie } = {}) {
+  const headers = {};
+  if (cookie) {
+    headers.Cookie = cookie;
+  }
+  let payload = body;
+  if (body !== undefined && !(body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  const response = await fetch(baseUrl + path, { method, headers, body: payload });
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text;
+  }
+  const setCookie = response.headers.getSetCookie().find((c) => c.startsWith('connect.sid='));
+  return { status: response.status, data, cookie: setCookie?.split(';')[0] };
 }
 
-describe("CS142 Photo App: Session and Input API Tests", function () {
-  let sessionCookie;
-  describe("test /admin/login and /admin/logout", function (done) {
-    it("errors getting the list of user if not logged in", function (done) {
-      axios.get(makeFullUrl("/user/list")).then(function (response) {
-        assert.fail("Expected error not received");
-      }).catch(function (error) {
-        assert.strictEqual(
-          error.response.status,
-          401,
-          "HTTP response status code 401"
-        );
-        done();
-      });
-    });
+/**
+ * Хүсэлт явуулж, HTTP төлөв нь хүлээсэн утгатай тэнцүү эсэхийг шалгана.
+ */
+async function expectStatus(status, method, path, options) {
+  const result = await send(method, path, options);
+  assert.strictEqual(result.status, status, method + ' ' + path + ' хариултын төлөв буруу');
+  return result;
+}
 
-    it("errors getting user detail if not logged in", function (done) {
-      axios.get(makeFullUrl("/user/1")).then(function (response) {
-        assert.fail("Expected error not received");
-      }).catch(function (error) {
-        assert.strictEqual(
-          error.response.status,
-          401,
-          "HTTP response status code 401"
-        );
-        done();
-      });
-    });
+function assertNoSecrets(data) {
+  const leaked = secretProperties.filter((key) => key in data);
+  assert.strictEqual(leaked.length, 0, 'хариунд нууц мэдээлэл байна: ' + leaked);
+}
 
-    it("errors getting the list of photos if not logged in", function (done) {
-      axios.get(makeFullUrl("/photosOfUser/1")).then(function (response) {
-        assert.fail("Expected error not received");
-      }).catch(function (error) {
-        assert.strictEqual( 
-          error.response.status,
-          401,
-          "HTTP response status code 401"
-        ); 
-        done();
-      });
-    });
-
-    it("rejects logins to non-existent login_name", function (done) {
-      axios
-        .post(makeFullUrl("/admin/login"), {
-          login_name: "notValid",
-        })
-        .then(function (response) {
-          assert.fail("Expected error not received");
-        })
-        .catch(function (error) {
-          assert.strictEqual(
-            error.response.status,
-            400,
-            "HTTP response status code 400"
-          );
-          done();
-        });
-    });
-
-    it("rejects logins to existing login_name with wrong password", function (done) {
-      axios
-        .post(makeFullUrl("/admin/login"), {
-          login_name: "took",
-          password: "wrong",
-        })
-        .then(function (response) {
-          assert.fail("Expected error not received");
-        })
-        .catch(function (error) {
-          assert.strictEqual(
-            error.response.status,
-            400,
-            "HTTP response status code 400"
-          );
-          done();
-        });
-    });
-    it("accepts logins to existing login_name with correct password", function (done) {
-      axios
-        .post(makeFullUrl("/admin/login"), {
-          login_name: "took",
-          password: "weak",
-        })
-        .then(function (response) {
-          assert.strictEqual(
-            response.status,
-            200,
-            "HTTP response status code 200"
-          );
-          sessionCookie = response.headers['set-cookie'][0];
-          assert.ok(sessionCookie, 'Session cookie found')
-          done();
-        })
-        .catch(function (error) {
-          assert.fail("Unexpected error received");
-        });
-    });
-  
-    it("can get user list when logged in", function (done) {
-      axios.get(makeFullUrl("/user/list"), {
-        headers: {
-          Cookie: sessionCookie // use the session cookie from the previous test
-        }
-      }).then(function (response) {
-        assert.strictEqual(
-          response.status,
-          200,
-          "HTTP response status code 200"
-        );
-        done();
-      }).catch(function (error) {
-        assert.fail("Unexpected error received");
-      });
-    });
-
-    it("can logout when logged in", function (done) {
-
-      axios.post(makeFullUrl("/admin/logout"),{},  {
-            headers: {
-              Cookie: sessionCookie // use the session cookie from the previous test
-            }
-        }).then(function (response) {
-          assert.strictEqual(
-            response.status,
-            200,
-            "HTTP response status code 200"
-         );
-         done();
-      }).catch(function (error) {
-        assert.fail("Unexpected error received");
-      });
-    });
-
+/**
+ * enkhbayar хэрэглэгчээр нэвтэрч, сесшний күүки, _id болон хариуг буцаана.
+ */
+async function login() {
+  const { data, cookie } = await expectStatus(200, 'POST', '/admin/login', {
+    body: { login_name: 'enkhbayar', password: 'weak' },
   });
+  assert(cookie, 'хариунд express-session-ий күүки алга');
+  assert(data._id, 'хариунд хэрэглэгчийн _id алга');
+  return { cookie, userId: data._id, data };
+}
 
-  describe("test /commentsOfPhoto/id", function (done) {
-    let user_id;
-    let photos, photos2;
-    const newCommentText = "this is a new comment";
-    let photo_id;
-    let originalPhoto;
-    let sessionCookie;
+function logout(cookie) {
+  return expectStatus(200, 'POST', '/admin/logout', { body: {}, cookie });
+}
 
+describe('ICSI301 фото апп: Сесшн ба оролтын API тест', function () {
+  describe('/admin/login, /admin/logout шалгах', function () {
+    let cookie;
 
-    it("can login as took and get id", function (done) {
-      axios
-        .post(makeFullUrl("/admin/login"), {
-          login_name: "took",
-          password: "weak",
-        })
-        .then(function (response) {
-          sessionCookie = response.headers['set-cookie'][0];
-          assert.ok(sessionCookie, 'Session cookie found')
-          assert.strictEqual(response.status, 200, "HTTP response status code 200");
-          assert.ok(response.data._id, "Login response body contains user's _id");
-          user_id = response.data._id;
-          done();
-        })
-        .catch(function (error) {
-          assert.fail("Unexpected error received");
-        });
+    it('нэвтрээгүй үед хэрэглэгчдийн жагсаалтад 401 буцаана', async function () {
+      await expectStatus(401, 'GET', '/user/list');
     });
 
-    it("can get tooks photos", function (done) {
-      axios.get(makeFullUrl("/photosOfUser/" + user_id), {
-            headers: {
-              Cookie: sessionCookie // use the session cookie from the previous test
-            }
-      }).then(function (response) {
-        assert.strictEqual(
-          response.status,
-          200,
-          "HTTP response status code 200"
-        );
-        photos = response.data;
-        done();
-      }).catch(function (error) {
-        assert.fail("Unexpected error received");
+    it('нэвтрээгүй үед хэрэглэгчийн дэлгэрэнгүйд 401 буцаана', async function () {
+      await expectStatus(401, 'GET', '/user/1');
+    });
+
+    it('нэвтрээгүй үед хэрэглэгчийн зурагт 401 буцаана', async function () {
+      await expectStatus(401, 'GET', '/photosOfUser/1');
+    });
+
+    it('нэвтрээгүй үед сэтгэгдэл нэмэхэд 401 буцаана', async function () {
+      await expectStatus(401, 'POST', '/commentsOfPhoto/1', { body: { comment: 'test' } });
+    });
+
+    it('нэвтрээгүй үед зураг нэмэхэд 401 буцаана', async function () {
+      await expectStatus(401, 'POST', '/photos/new', { body: {} });
+    });
+
+    it('нэвтрээгүй үед гарахад 400 буцаана', async function () {
+      await expectStatus(400, 'POST', '/admin/logout', { body: {} });
+    });
+
+    it('байхгүй login_name-ээр нэвтрүүлэхгүй', async function () {
+      await expectStatus(400, 'POST', '/admin/login', {
+        body: { login_name: 'notValid', password: 'weak' },
       });
     });
 
-    it("can add a comment to the the first photo", function (done) {
-      originalPhoto = photos[0];
-      photo_id = originalPhoto._id;
-      axios
-        .post(makeFullUrl("/commentsOfPhoto/" + photo_id), {
-          comment: newCommentText,
-        }, {
-          headers: {
-            Cookie: sessionCookie // use the session cookie from the previous test
-          }
-        }).then(function (response) {
-          assert.strictEqual(
-            response.status,
-            200,
-            "HTTP response status code 200"
-          );  
-          done();
-        })
-        .catch(function (error) { 
-          assert.fail("Unexpected error received");
-        });
-    });
-
-    it("can get tooks photos again", function (done) {
-      axios.get(makeFullUrl("/photosOfUser/" + user_id), {
-          headers: {
-            Cookie: sessionCookie // use the session cookie from the previous test
-          }
-      }).then(function (response) {
-        assert.strictEqual(
-          response.status,
-          200,
-          "HTTP response status code 200"
-        );
-        photos2 = response.data;
-        done();
-      }).catch(function (error) {
-        assert.fail("Unexpected error received");
+    it('буруу нууц үгээр нэвтрүүлэхгүй', async function () {
+      await expectStatus(400, 'POST', '/admin/login', {
+        body: { login_name: 'enkhbayar', password: 'wrong' },
       });
     });
 
-
-    it("photo has one more comment", function (done) {
-      const newPhoto = _.find(photos2, { _id: photo_id });
-      assert(newPhoto, "Can not find photo");
-      assert.strictEqual(
-        newPhoto.comments.length,
-        originalPhoto.comments.length + 1
-      );
-      done();
+    it('зөв нууц үгээр нэвтрүүлнэ, хариунд нууц үг байхгүй', async function () {
+      const result = await login();
+      cookie = result.cookie;
+      assertNoSecrets(result.data);
     });
 
-    it("can logout when logged in", function (done) {
-      axios.post(makeFullUrl("/admin/logout"), {}, {
-        headers: {
-          Cookie: sessionCookie // use the session cookie from the previous test
-        }
-      }).then(function (response) {
-        assert.strictEqual(
-          response.status,
-          200,
-          "HTTP response status code 200"
-        );
-        done();
-      }).catch(function (error) {
-        assert.fail("Unexpected error received");
-      });
+    it('нэвтэрсэн үед хэрэглэгчдийн жагсаалтыг авч чадна', async function () {
+      await expectStatus(200, 'GET', '/user/list', { cookie });
+    });
+
+    it('нэвтэрсэн үед гарч чадна', async function () {
+      await logout(cookie);
+    });
+
+    it('гарсны дараа хуучин күүкигээр хандахад 401 буцаана', async function () {
+      await expectStatus(401, 'GET', '/user/list', { cookie });
     });
   });
 
+  describe('POST /commentsOfPhoto/:photo_id шалгах', function () {
+    const newCommentText = 'Энэ бол шинэ сэтгэгдэл ' + Date.now();
+    let cookie;
+    let userId;
+    let photo;
 
-  describe("upload photos -  post /photos/new", function (done) {
-    let user_id;
-    const uniquePhotoName = "p" + String(new Date().valueOf()) + ".jpg";
-    let sessionCookie;
-
-    it("can login as took and get id", function (done) {
-      axios
-        .post(makeFullUrl("/admin/login"), {
-          login_name: "took",
-          password: "weak",
-        })
-        .then(function (response) {
-          sessionCookie = response.headers['set-cookie'][0];
-          assert.ok(sessionCookie, 'Session cookie found')
-          assert.strictEqual(response.status, 200, "HTTP response status code 200");
-          assert.ok(response.data._id, "Login response body contains user's _id");
-          user_id = response.data._id;
-          done();
-        })
-        .catch(function (error) {
-          assert.fail("Unexpected error received");
-        });
+    it('нэвтэрч, зургаа авч чадна', async function () {
+      ({ cookie, userId } = await login());
+      const { data: photos } = await expectStatus(200, 'GET', '/photosOfUser/' + userId, { cookie });
+      photo = photos[0];
+      assert(photo, 'зураг олдсонгүй');
     });
 
-    it("can upload a photo", function (done) {
+    it('хоосон сэтгэгдэлд 400 буцаана', async function () {
+      await expectStatus(400, 'POST', '/commentsOfPhoto/' + photo._id, {
+        body: { comment: '' },
+        cookie,
+      });
+    });
+
+    it('эхний зурагт сэтгэгдэл нэмж чадна', async function () {
+      await expectStatus(200, 'POST', '/commentsOfPhoto/' + photo._id, {
+        body: { comment: newCommentText },
+        cookie,
+      });
+    });
+
+    it('зураг нэг сэтгэгдлээр нэмэгдсэн, зохиогч нь зөв', async function () {
+      const { data: photos } = await expectStatus(200, 'GET', '/photosOfUser/' + userId, { cookie });
+      const newPhoto = photos.find((p) => p._id === photo._id);
+      assert(newPhoto, 'зураг олдсонгүй');
+      assert.strictEqual(newPhoto.comments.length, photo.comments.length + 1);
+      const comment = newPhoto.comments.find((c) => c.comment === newCommentText);
+      assert(comment, 'шинэ сэтгэгдэл олдсонгүй');
+      assert.strictEqual(comment.user._id, userId);
+      assert(!Number.isNaN(new Date(comment.date_time).valueOf()), 'сэтгэгдлийн огноо буруу');
+    });
+
+    it('гарч чадна', async function () {
+      await logout(cookie);
+    });
+  });
+
+  describe('POST /photos/new шалгах', function () {
+    let cookie;
+    let userId;
+    let photosBefore;
+
+    async function getPhotos() {
+      const { data } = await expectStatus(200, 'GET', '/photosOfUser/' + userId, { cookie });
+      return data;
+    }
+
+    async function upload() {
+      const bytes = await readFile(new URL('./testPhoto.jpg', import.meta.url));
       const form = new FormData();
-      form.append('uploadedphoto', fs.createReadStream(__dirname + "/testPhoto.jpg"), {
-        filename: uniquePhotoName,
-        contentType: "image/jpg",
-      });
-    
-      axios.post(makeFullUrl("/photos/new"), form, {
-        headers: {
-          "Content-Type": `multipart/form-data; boundary=${form._boundary}`,
-         // "Content-Type": "multipart/form-data",
-          "Cookie": sessionCookie 
-        },
-      }).then(function (response) {
-        assert.strictEqual(
-          response.status,
-          200,
-          "HTTP response status code 200"
-        );
-        done(); 
-      }).catch(function (error) {
-        assert.fail("Unexpected error received");
-      });
+      form.append('uploadedphoto', new Blob([bytes], { type: 'image/jpeg' }), 'testPhoto.jpg');
+      await expectStatus(200, 'POST', '/photos/new', { body: form, cookie });
+    }
+
+    it('нэвтэрч, зургаа авч чадна', async function () {
+      ({ cookie, userId } = await login());
+      photosBefore = await getPhotos();
     });
 
-    it("can get the uploaded photo", function (done) {
-      axios.get(makeFullUrl(`/photosOfUser/${user_id}`), {
-          headers: {
-            "Cookie": sessionCookie 
-          }
-       }).then(function (response) {
-        assert.strictEqual(
-          response.status,
-          200,
-          "HTTP response status code 200"
-        );
-        const newPhoto = _.find(response.data, function (p) {
-          return p.file_name.match(uniquePhotoName);
-        });
-        assert(newPhoto, "Can not find upload photo");
-        done()
-      });
+    it('файлгүй хүсэлтэд 400 буцаана', async function () {
+      const form = new FormData();
+      form.append('note', 'файл алга');
+      await expectStatus(400, 'POST', '/photos/new', { body: form, cookie });
+    });
+
+    it('ижил нэртэй хоёр зураг нэмж чадна', async function () {
+      await upload();
+      await upload();
+    });
+
+    it('нэмсэн зургууд өвөрмөц нэртэй, /images/ замаар татагдана', async function () {
+      const oldIds = photosBefore.map((p) => p._id);
+      const added = (await getPhotos()).filter((p) => !oldIds.includes(p._id));
+      assert.strictEqual(added.length, 2, 'нэмсэн зургийн тоо буруу');
+      assert.notStrictEqual(added[0].file_name, added[1].file_name, 'файлын нэр давхардсан');
+      for (const photo of added) {
+        assert.strictEqual(photo.user_id, userId);
+        const response = await fetch(baseUrl + '/images/' + encodeURIComponent(photo.file_name));
+        await response.arrayBuffer();
+        assert.strictEqual(response.status, 200);
+        // Зураг олдоогүй үед сервер index.html буцаадаг тул төрлийг нь шалгана.
+        assert.match(response.headers.get('content-type'), /^image\//, 'зураг биш зүйл буцаалаа');
+      }
+    });
+
+    it('гарч чадна', async function () {
+      await logout(cookie);
     });
   });
 
+  describe('POST /user шалгах', function () {
+    const loginName = 'u' + Date.now();
+    const newUser = {
+      login_name: loginName,
+      password: 'weak2',
+      first_name: 'Fn' + loginName,
+      last_name: 'Ln' + loginName,
+      location: 'Loc' + loginName,
+      description: 'Desc' + loginName,
+      occupation: 'Occ' + loginName,
+    };
 
-  describe("register user - post to /user", function (done) {
-    const newUniqueLoginName = "u" + String(new Date().valueOf());
-    
-    it("can create a new user", function (done) {
-
-      const params = {
-        login_name: newUniqueLoginName,
-        password: "weak2",
-        first_name: "Fn" + newUniqueLoginName,
-        last_name: "Ln" + newUniqueLoginName,
-        location: "Loc" + newUniqueLoginName,
-        description: "Desc" + newUniqueLoginName,
-        occupation: "Occ" + newUniqueLoginName,
-      };
-      axios
-        .post(makeFullUrl("/user"), params)
-       .then(function (response) {
-         assert.strictEqual(response.status, 200, "HTTP response status code 200");
-         assert.strictEqual(
-          response.data.login_name,
-          params.login_name,
-          "Response body contains login_name"
-        );
-        assert.strictEqual(
-          response.data.email,
-          params.email,
-        "Response body contains email"
-      );
-      done();
-      })
-      .catch(function (error) {
-       done(error);
+    for (const key of ['login_name', 'password', 'first_name', 'last_name']) {
+      it(key + ' хоосон бол 400 буцаана', async function () {
+        // Шалгаж буй талбараас бусад нь давхардаагүй, зөв утгатай.
+        const body = { ...newUser, login_name: loginName + key, [key]: '' };
+        await expectStatus(400, 'POST', '/user', { body });
       });
-    });
-      
+    }
 
-    it("can reject a duplicate user", function (done) {
-      const params = {
-        login_name: newUniqueLoginName,
-        password: "weak2",
-        first_name: "Fn" + newUniqueLoginName,
-        last_name: "Ln" + newUniqueLoginName,
-        location: "Loc" + newUniqueLoginName,
-        description: "Desc" + newUniqueLoginName,
-        occupation: "Occ" + newUniqueLoginName,
-      };
-      axios
-        .post(makeFullUrl("/user"), params)
-        .then(function (response) {
-          assert.fail("Expected error not received");
-        })
-       .catch(function (error) {
-          assert.strictEqual(
-            error.response.status,
-            400,
-            "HTTP response status code 400"
-          );
-          done();
-       });
+    it('шинэ хэрэглэгч бүртгэж чадна, хариунд нууц үг байхгүй', async function () {
+      const { data } = await expectStatus(200, 'POST', '/user', { body: newUser });
+      assert.strictEqual(data.login_name, loginName, 'хариунд login_name алга');
+      assertNoSecrets(data);
+    });
+
+    it('давхардсан login_name-д 400 буцаана', async function () {
+      await expectStatus(400, 'POST', '/user', { body: newUser });
+    });
+
+    it('шинэ хэрэглэгч нэвтэрч чадна', async function () {
+      const { cookie } = await expectStatus(200, 'POST', '/admin/login', {
+        body: { login_name: loginName, password: newUser.password },
+      });
+      await logout(cookie);
     });
   });
 });
