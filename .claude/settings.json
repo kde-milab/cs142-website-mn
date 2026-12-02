@@ -25,7 +25,8 @@
       "Bash(sed 's/<[^>]*>//g')",
       "Bash(grep -v '^\\\\s*$')",
       "Bash(timeout 60 npx vite build)",
-      "Bash(timeout 60 npx eslint .)"
+      "Bash(timeout 60 npx eslint .)",
+      "Bash(curl -sL -m 15 -o /dev/null -w '%{http_code}\\\\n' https://github.com/signavio/react-mentions/)"
     ]
   }
 }

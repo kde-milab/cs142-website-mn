@@ -87,7 +87,7 @@
       Дараа нь энэ <a href="downloads/project7.zip">zip файлыг</a> задалж, доторх файлуудыг нь
       <code>project7</code> хавтастаа дарж хуулна. Энэ zip файл нь:
     </p>
-    <ul class="list--padding">
+    <ul>
       <li><code>package.json</code>, <code>package-lock.json</code>, <code>eslint.config.js</code>,
         <code>index.html</code>, <code>loadDatabase.js</code> болон <code>test/serverApiTest.js</code>
         зэрэг файлуудыг шинэчилнэ.</li>
@@ -105,7 +105,7 @@
     <p>
       Энэ нь Төсөл 6-ын модулиудаас гадна дараах хоёр Express дундын программыг (middleware) татаж авна:
     </p>
-    <ul class="list--padding">
+    <ul>
       <li><a href="https://expressjs.com/en/resources/middleware/session.html"><code>express-session</code></a> -
         Сесшний төлөвийг удирдана.
       </li>
@@ -135,7 +135,7 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax' },
 }));
 app.use(express.json());</pre>
-    <ul class="list--padding">
+    <ul>
       <li><code>secret</code> нь сесшний күүкид гарын үсэг зурж, хуурамчаар үйлдэхээс хамгаална. Түүнийг кодонд
         бичихгүй, орчны хувьсагчаас (environment variables, жишээ нь, <code>SESSION_SECRET</code>) уншина. Хувьсагч байхгүй бол сервер асах бүрт санамсаргүй
         утга авна. Хөгжүүлэлтийн үед энэ нь хангалттай.</li>
@@ -222,7 +222,7 @@ app.use(express.json());</pre>
       болон доорх даалгавруудаар нэмэх <code>/commentsOfPhoto/:photo_id</code>, <code>/photos/new</code> замууд орно.
       Харин дараах хүсэлтүүд нэвтрээгүй үед ч ажиллах ёстой:
     </p>
-    <ul class="list--padding">
+    <ul>
       <li><code>/admin/login</code>, <code>/admin/logout</code>.</li>
       <li><code>POST /user</code> (Даалгавар 4). Үгүй бол шинэ хэрэглэгч бүртгүүлж чадахгүй.</li>
       <li><code>/test</code>, <code>/test/info</code>, <code>/test/counts</code>.</li>
@@ -287,7 +287,7 @@ app.use(express.json());</pre>
     <p>
       <code>LoginRegister</code> компонентдоо шинэ хэрэглэгчийн бүртгэл болон нууц үг нэмнэ.
     </p>
-    <ul class="list--padding">
+    <ul>
       <li>Нэвтрэх хэсэгт нууц үгийн талбар нэмнэ.</li>
       <li>Хэрэглэгчийн объектын бүх шинжийг бөглөх бүртгэлийн хэсэг нэмнэ.</li>
       <li>Хэрэглэгч нууц үгээ буруу бичих магадлалыг бууруулахын тулд бүртгэлд нууц үгийг давтан бичих хоёр дахь талбар
@@ -400,7 +400,7 @@ export async function doesPasswordMatch(hash, salt, clearTextPassword) {</pre>
       өмнө үзэж байсан харагдацдаа үлдэнэ. Мөн сервер дахин асахад хэрэглэгч нэвтэрсэн хэвээр байна.
       Таны шийдэл:
     </p>
-    <ul class="list--padding">
+    <ul>
       <li>Даалгаврын бусад хэсэг, түүний дотор Mocha тестүүдийг эвдэхгүй.</li>
       <li>Аппын аюулгүй байдлыг бууруулахгүй. Нууц үг, сесшний ID-г <code>localStorage</code> эсвэл
         <code>sessionStorage</code>-д хадгалахгүй: тэдгээрийг XSS халдлагаар уншиж болно.</li>
@@ -434,7 +434,7 @@ export async function doesPasswordMatch(hash, salt, clearTextPassword) {</pre>
       Төсөл 6-ын адил бид бакэндийн API-г шалгах Mocha тест өгсөн. Ингэснээр та front-end талыг хөгжүүлэхийн өмнө back-end тал нь
       найдвартай ажиллаж байгаад итгэлтэй байна:
     </p>
-    <ul class="list--padding">
+    <ul>
       <li><code>test/serverApiTest.js</code> - Төсөл 6-ын тест. Одоо эхлээд <code>enkhbayar</code> хэрэглэгчээр нэвтэрч,
         хүсэлт бүрт сесшний күүкиг хавсаргадаг болсон.</li>
       <li><code>test/sessionInputApiTest.js</code> - Энэ төслөөр нэмэх API-г шалгана. Нууц үг шаарддаг тул зарим
